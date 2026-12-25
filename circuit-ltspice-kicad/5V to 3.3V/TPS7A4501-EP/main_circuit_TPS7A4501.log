@@ -1,0 +1,17 @@
+LTspice 26.0.1 for Windows
+Circuit: D:\00_Inbox\10_Workspace\12_Project_Asclepius\version 2.0\circuit-ltspice-kicad\5V to 3.3V\TPS7A4501-EP\main_circuit_TPS7A4501.net
+Start Time: Thu Dec 24 18:22:16 2026
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 0.460 seconds.
+
+Files loaded:
+D:\00_Inbox\10_Workspace\12_Project_Asclepius\version 2.0\circuit-ltspice-kicad\5V to 3.3V\TPS7A4501-EP\main_circuit_TPS7A4501.net
+C:\Users\yauje\AppData\Local\LTspice\lib\cmp\standard.dio
+C:\Users\yauje\AppData\Local\LTspice\lib\cmp\standard.mos
+D:\00_Inbox\10_Workspace\12_Project_Asclepius\version 2.0\circuit-ltspice-kicad\5V to 3.3V\TPS7A4501-EP\TPS7A4501.sub.txt
+
