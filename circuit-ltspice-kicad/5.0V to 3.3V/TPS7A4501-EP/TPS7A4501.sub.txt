@@ -1,0 +1,26 @@
+.SUBCKT TPS7A4501 SHDN IN GND OUT ADJ
+
+* 1. Smooth UVLO (>1.8V) & Shutdown Threshold (0.9V typ, eliminates 2.4V glitch)
+B_en en_ok GND V=0.5*(1+tanh(20*(V(IN,GND)-1.8))) * 0.5*(1+tanh(20*(V(SHDN,GND)-0.9)))
+
+* 2. 1.21V Bandgap Reference & 3uA ADJ Pin Bias Current (Datasheet Sec 7.6)
+V_ref vref GND 1.21
+I_adj ADJ GND 3u
+
+* 3. Error Amplifier + Dominant Pole (Matches ~68dB PSRR & ~20kHz Roll-Off)
+G_ea GND vctrl VALUE={ 8m * (V(vref,GND) - V(ADJ,GND)) * V(en_ok,GND) }
+R_ea vctrl GND 50k
+C_ea vctrl GND 15n IC=0
+
+* 4. PNP Pass Element: Dynamic Dropout (80mV + 0.25*Iout) & 1.9A Current Limit
+B_pass IN pass_n I=if(V(IN,GND)>1.8, limit(20*(min(V(vctrl,GND), V(IN,GND)-0.08) - V(pass_n,GND)), 0, 1.9) * V(en_ok,GND), 0)
+R_do pass_n out_int 0.25
+V_osns out_int OUT 0
+
+* High-Frequency Input-to-Output Capacitive Feedthrough (PSRR roll-off >100kHz)
+C_psrr IN OUT 10p
+
+* 5. Realistic PNP Ground Pin Current (1mA idle -> ~25mA @ 1A -> ~53mA @ 1.5A)
+B_iq IN GND I=if(V(en_ok,GND)>0.5, 1m + 0.015*max(0,I(V_osns)) + 0.013*max(0,I(V_osns))**2, 1u)
+
+.ENDS TPS7A4501
