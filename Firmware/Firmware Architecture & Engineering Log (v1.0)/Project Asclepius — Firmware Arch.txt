@@ -1,0 +1,111 @@
+# Project Asclepius — Firmware Architecture & Engineering Log (v1.0)
+
+## Document Control
+* **Project Name:** Project Asclepius (3-DOF Curved-Arc RCM Platform)
+* **Document Version:** v1.0-Draft
+* **Target Grade:** Medical-Grade Safety Architecture (Human-in-the-Loop, Dual-MCU Redundancy)
+* **Author:** [Your Name / Alias]
+* **Target Hardware:**
+  * **Motion MCU (STM32 #1):** [Exact Part Number, e.g., STM32F446RE]
+  * **Safety MCU (STM32 #2):** [Exact Part Number, e.g., STM32F103C8 / STM32G071RB]
+  * **Toolchain:** STM32CubeIDE [Version] / STM32CubeMX [Version]
+* **Purpose of This Document:** This report acts as the Single Source of Truth (SSOT) for firmware development, AI-assisted code generation, and third-party reverse engineering.
+
+---
+
+## 1. Firmware Goal & Engineering Philosophy
+
+### 1.1 System Objective
+* [Define what v1.0 must achieve in 3–5 clear sentences. Example: Achieve deterministic 3-DOF closed-loop motion controlled by a human master-arm (Style B) and fixed machine code, protected by an independent safety supervisor.]
+
+### 1.2 Core First-Principles Rules (Non-Negotiable)
+1. **Human Priority:** Human operators hold absolute override authority. AI acts strictly as an external auditor/advisor in v1.0, never as a direct actuator controller.
+2. **Dual-Layer Safety (Soft + Hard):** SPI handles routine state synchronization and soft stops; a physical latching E-Stop and Safety Relay handle Safe Torque Off (STO) independent of software health.
+3. **Fault Latching:** Any critical fault locks the system in `FAULT_LATCH` until the physical hazard is cleared and a deliberate manual reset is performed.
+4. **Honest Engineering:** Every milestone documents both successful verifications and real-world failures, hardware bugs, and workarounds.
+
+---
+
+## 2. Global System Architecture (The Hardware & Software Contract)
+*(Note: No firmware code may violate the contracts defined in this section.)*
+
+### 2.1 Dual-MCU Responsibility Split
+| Subsystem / Function | Motion MCU (STM32 #1) | Safety MCU (STM32 #2) | Rationale (Why?) |
+| :--- | :--- | :--- | :--- |
+| Motion Control & S-Curve | Owner | None | Heavy math isolated from safety core |
+| Motor Optical Encoders | Owner (Closed-Loop) | Optional Monitor (v1.5) | Real-time following error detection |
+| Style B Manual Controller | Owner (3x Encoders) | None | Human trajectory input |
+| Power-Good / E-Stop / Deadman | Read-Only (via SPI) | **Direct Hardware Owner** | Independent verification |
+| LED 3 (Motion Ready) & STO Relay | **No Access** | **Exclusive Owner** | Motion MCU cannot self-certify |
+
+### 2.2 Global Finite State Machine (FSM)
+* **States:** `BOOT_POST` -> `IDLE (LED 3 ON)` -> `HOMING` -> `ACTIVE_MANUAL` / `ACTIVE_AUTO` -> `FAULT_LATCH`
+* **Illegal Transitions:** [Explicitly list what is forbidden, e.g., Cannot jump from `FAULT_LATCH` directly to `ACTIVE`.]
+
+### 2.3 Inter-MCU SPI Watchdog Contract
+* **Role:** Motion MCU = [SPI Master / Slave], Safety MCU = [SPI Master / Slave]
+* **Update Rate:** 100 Hz (every 10 ms) | **Timeout Limit:** 30 ms (3 missed frames = Hard Trip)
+* **Packet Structure:** `[Header] [Rolling Counter] [Motion State] [Target/Actual Pos] [Fault Flags] [CRC-16]`
+
+### 2.4 High-Level Pin Allocation Summary
+*(Summary of critical safety and motion pins; full electrical map in Appendix B.)*
+| MCU | Pin | Signal Name | Direction | Active State | Purpose |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Safety MCU | [e.g., PA0] | `ESTOP_NC_IN` | Input | Low = Tripped | Dual-channel E-Stop monitor |
+| Safety MCU | [e.g., PB1] | `LED3_READY` | Output | High = ON | Indicates system cleared for motion |
+| Safety MCU | [e.g., PB2] | `STO_RELAY_EN` | Output | High = Power ON | Controls 24V motor power relay |
+| Motion MCU | [e.g., PA8] | `AXIS1_STEP` | Output (TIM) | Pulse | Axis 1 stepper drive pulse |
+
+---
+
+## 3. Milestone-by-Milestone Engineering Log
+*(Repeat this exact 5-part structure for every milestone so readers can trace the full build journey.)*
+
+### Milestone 1: Safety Core Bring-Up, Power Verification & LED 3 Logic
+* **3.1.1 Objective & Scope:** [What is built and what is intentionally excluded in this step.]
+* **3.1.2 First-Principles Logic (The "Why"):** [Explain why POST checks GND/Power-Good + E-Stop before lighting LED 3, and why Fault Latching is required.]
+* **3.1.3 Step-by-Step Build & Logic Flow:**
+  1. [Step 1: Hardware bench setup...]
+  2. [Step 2: Firmware initialization & POST checklist...]
+  3. [Step 3: E-Stop trip & manual reset sequence...]
+* **3.1.4 Verification & Honest Results:**
+  | Test Case | Expected Behavior | Actual Observed Result | Status (PASS/FAIL) |
+  | :--- | :--- | :--- | :--- |
+  | Normal Power-On (E-Stop Released) | POST passes, LED 3 ON, Relay closes | [Record honest result] | [ ] |
+  | Physical E-Stop Pressed | Relay opens < 5ms, LED 3 OFF, Latched | [Record honest result] | [ ] |
+  | E-Stop Released without Reset | System MUST stay locked, LED 3 OFF | [Record honest result] | [ ] |
+  * **Issues Encountered & Root Cause Analysis:** [Document honest failures, e.g., switch bounce, floating pin noise, wrong voltage divider, and how you fixed it.]
+* **3.1.5 Milestone Sign-Off:** [Date completed + readiness to enter M2.]
+
+### Milestone 2: Motion MCU Single-Axis Closed-Loop (Stepper + Optical Encoder)
+*(Follow exact 3.2.1 – 3.2.5 structure: pulse generation, encoder 4x quadrature reading, manual stall test to trigger Following Error.)*
+
+### Milestone 3: Dual-MCU SPI Heartbeat & Unplug Fault Injection Test
+*(Follow exact 3.3.1 – 3.3.5 structure: 10 ms SPI link, CRC check, physical wire-pull / MCU-reset test verifying < 30 ms STO shutdown.)*
+
+### Milestone 4: 3-DOF Expansion, Style B Master Arm & Motion Scaling
+*(Follow exact 3.4.1 – 3.4.5 structure: array-based 3-axis driver, Style B master encoder reading, tremor filtering & scaling ratio, software limits.)*
+
+### Milestone 5: Fixed Machine Code Execution, Mode Switching & PC Telemetry
+*(Follow exact 3.5.1 – 3.5.5 structure: UART/USB packet parser, bumpless transfer between Manual and Fixed Auto, read-only telemetry output for AI Audit.)*
+
+---
+
+## 4. Known Limitations & Future Roadmap (Toward v2.0 / AI Control)
+* **Current v1.0 Limitations:** [Be honest—e.g., open-loop torque estimation, no direct encoder tapping into Safety MCU yet, benchtop wiring noise.]
+* **Path to AI Operation:** [Explain how the Unified Command Interface allows swapping the Style B input for an AI trajectory planner without altering the Safety MCU or low-level motion loops.]
+
+---
+
+## Appendix A: STM32CubeMX (`.ioc`) Configuration Reference
+* **A.1 Motion MCU Clock Tree & Peripherals:** [System Clock MHz, Timer assignments for STEP/Encoders, SPI clock/mode/DMA, UART baud rate.]
+* **A.2 Safety MCU Clock Tree & Peripherals:** [Minimal clock config, SysTick 10 ms, Watchdog (IWDG) timeout, SPI Slave/Master config, GPIO Pull-up/Pull-down.]
+
+## Appendix B: Complete Pinout & Electrical Interface Table
+* [Full export of all used pins for both MCUs, including voltage levels (3.3V / 5V / 24V), level-shifting/optocoupler circuits, and resistor values.]
+
+## Appendix C: Firmware Architecture & Source File Tree
+* [Folder hierarchy showing clean 4-layer separation: `BSP/`, `Safety_FSM/`, `Motion_Control/`, `Comms/` and a 1-line description of every `.c`/`.h` file.]
+
+## Appendix D: Control Electronics BOM & Wiring Notes
+* [Exact part models for MCUs, stepper drivers, optical encoders, safety relay, E-Stop switch, and power supply rails.]
